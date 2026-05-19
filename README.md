@@ -1,0 +1,270 @@
+# Pulumi Kubernetes Guestbook with Prometheus and Grafana Monitoring
+
+## Overview
+
+This project extends the Pulumi Kubernetes Guestbook example by adding monitoring with Prometheus and Grafana.
+
+The application includes:
+
+- Guestbook frontend
+- Redis leader
+- Redis follower
+- Prometheus
+- Grafana
+- kube-state-metrics
+
+Prometheus collects Kubernetes and application-related metrics using Kubernetes metrics, kube-state-metrics, and cAdvisor. Grafana visualizes those metrics using Prometheus as a data source.
+
+## Local Development Environment
+
+This project was developed and tested locally using Minikube with the Docker driver.
+
+Environment used:
+
+- Windows
+- Docker Desktop
+- Minikube with Docker driver
+- Kubernetes running locally through Minikube
+- Pulumi TypeScript project
+- Helm charts for Prometheus and Grafana
+
+Minikube was started with limited local resources:
+
+```powershell
+minikube start -p guestbook-monitoring --driver=docker --cpus=2 --memory=3500 --disk-size=20g
+```
+
+The Docker driver was used because this project was tested locally rather than on a managed cloud Kubernetes service such as EKS, AKS, or GKE.
+
+Grafana, Prometheus, and the Guestbook frontend are exposed using NodePort services. When using Minikube with the Docker driver on Windows, the recommended way to access these services is through:
+
+```powershell
+minikube -p guestbook-monitoring service <service-name> -n <namespace> --url
+```
+
+This command creates a local URL such as:
+
+```text
+http://127.0.0.1:<port>
+```
+
+The terminal running this command should remain open while accessing the service in the browser.
+
+## Architecture
+
+Pulumi provisions the following resources:
+
+- Guestbook frontend Deployment and NodePort Service
+- Redis leader Deployment and ClusterIP Service
+- Redis follower Deployment and ClusterIP Service
+- Monitoring namespace
+- Prometheus Helm release
+- Grafana Helm release
+- kube-state-metrics through the Prometheus chart
+
+Monitoring flow:
+
+```text
+Guestbook Kubernetes resources
+        ↓
+kube-state-metrics / cAdvisor / Kubernetes metrics
+        ↓
+Prometheus
+        ↓
+Grafana dashboard
+```
+
+## Prerequisites
+
+Install the following tools:
+
+- Docker Desktop
+- Minikube
+- kubectl
+- Node.js and npm
+- Pulumi CLI
+- Helm
+
+## Start Minikube
+
+```powershell
+minikube start -p guestbook-monitoring --driver=docker --cpus=2 --memory=3500 --disk-size=20g
+kubectl config use-context guestbook-monitoring
+```
+
+Verify the cluster:
+
+```powershell
+kubectl get pods -A
+```
+
+## Deploy the Application
+
+Install dependencies:
+
+```powershell
+npm install
+```
+
+Deploy using Pulumi:
+
+```powershell
+pulumi up
+```
+
+Choose `yes` when prompted.
+
+## Access the Guestbook Application
+
+Run:
+
+```powershell
+minikube -p guestbook-monitoring service frontend --url
+```
+
+Open the generated URL in the browser.
+
+## Access Prometheus
+
+Run:
+
+```powershell
+pulumi stack output prometheusAccessCommand
+```
+
+Copy and run the command shown.
+
+Example:
+
+```powershell
+minikube -p guestbook-monitoring service prometheus-63ab3f30-server -n monitoring --url
+```
+
+Open the generated URL in the browser.
+
+## Access Grafana
+
+Run:
+
+```powershell
+pulumi stack output grafanaAccessCommand
+```
+
+Copy and run the command shown.
+
+Example:
+
+```powershell
+minikube -p guestbook-monitoring service grafana-21a68236 -n monitoring --url
+```
+
+Grafana credentials:
+
+```text
+Username: admin
+Password: admin123
+```
+
+## Verify Prometheus Metrics
+
+Open Prometheus and run:
+
+```promql
+up
+```
+
+This confirms Prometheus is scraping targets.
+
+To verify Guestbook deployment metrics:
+
+```promql
+kube_deployment_status_replicas_available{namespace="default"}
+```
+
+Expected deployments:
+
+- frontend
+- redis-follower
+- redis-leader
+
+To verify Guestbook pod readiness:
+
+```promql
+kube_pod_status_ready{namespace="default", condition="true"}
+```
+
+To verify container memory usage:
+
+```promql
+container_memory_usage_bytes{namespace="default"}
+```
+
+To verify CPU usage:
+
+```promql
+rate(container_cpu_usage_seconds_total{namespace="default"}[5m])
+```
+
+## Grafana Dashboard
+
+A basic Grafana dashboard was created using the Prometheus data source.
+
+Dashboard name:
+
+```text
+Guestbook Monitoring Dashboard
+```
+
+Example panel query:
+
+```promql
+kube_deployment_status_replicas_available{namespace="default"}
+```
+
+Panel title:
+
+```text
+Guestbook Available Replicas
+```
+
+This dashboard shows Guestbook deployment replica availability using Prometheus metrics.
+
+## Monitoring Notes
+
+The Guestbook frontend image used in this project does not expose a custom `/metrics` endpoint for application request counts.
+
+Instead, this project monitors the Guestbook application using Kubernetes-level metrics, including:
+
+- Deployment replica availability
+- Pod readiness
+- Container memory usage
+- Container CPU usage
+
+These metrics are collected by Prometheus through Kubernetes, kube-state-metrics, and cAdvisor.
+
+The service names generated by Helm may be different in another environment. Use the Pulumi stack outputs to get the correct access commands:
+
+```powershell
+pulumi stack output grafanaAccessCommand
+pulumi stack output prometheusAccessCommand
+```
+
+## Cleanup
+
+To destroy the deployed resources:
+
+```powershell
+pulumi destroy
+```
+
+To stop Minikube:
+
+```powershell
+minikube stop -p guestbook-monitoring
+```
+
+To delete the Minikube cluster:
+
+```powershell
+minikube delete -p guestbook-monitoring
+```
